@@ -1,0 +1,492 @@
+{
+  "team": {
+    "name": "Initial C",
+    "members": [
+      "Emanuele Nardone",
+      "Chivintar Amenty",
+      "Nikita Solonovich"
+    ],
+    "affiliation": "University of Eastern Finland (UEF), Joensuu",
+    "date": "04/12/2026"
+  },
+  "scenarios": {
+    "twinguard": {
+      "id": "twinguard",
+      "name": "TwinGuard — Self-Healing RAN SLA Assurance",
+      "short_label": "1. TwinGuard (AgenticOps + Digital Twin)",
+      "nokia_pillar": "AgenticOps + Near-RT RIC / SMO + Digital Twin",
+      "interface_spec": "O-RAN E2 (E2SM-KPM / E2SM-RC) + A1 Policy",
+      "node_label": "UEF Joensuu Sector JOE-F101 (3.5 GHz n78)",
+      "event_button_label": "Inject Co-Channel Interference & Flash Crowd",
+      "event_description": "PRB load jumps from 48% to 96% and SINR drops from 18.5 dB to 4.2 dB across sector JOE-F101.",
+      "aux_label": "Cell SINR (dB)",
+      "seed": 20261204,
+      "baseline": {
+        "rtt_ms": 13.5,
+        "rtt_std": 1.2,
+        "loss_pct": 0.03,
+        "loss_std": 0.008,
+        "power_w": 780.0,
+        "power_std": 12.0,
+        "aux_val": 18.5,
+        "aux_std": 0.9
+      },
+      "fault": {
+        "rtt_ms": 116.0,
+        "rtt_std": 9.5,
+        "loss_pct": 4.40,
+        "loss_std": 0.45,
+        "power_w": 845.0,
+        "power_std": 18.0,
+        "aux_val": 4.2,
+        "aux_std": 1.1
+      },
+      "sla_bounds": {
+        "max_p95_rtt_ms": 25.0,
+        "max_p95_loss_pct": 0.25,
+        "max_power_w": 860.0,
+        "max_neighbor_interference_db": 1.5
+      },
+      "candidates": [
+        {
+          "action_id": "aggressive_tx_boost",
+          "label": "Boost TX Power +6 dB",
+          "local_fallback": false,
+          "security_ok": true,
+          "post_rtt_ms": 19.0,
+          "post_rtt_std": 2.0,
+          "post_loss_pct": 0.11,
+          "post_loss_std": 0.03,
+          "post_power_w": 940.0,
+          "post_aux_val": 14.0,
+          "neighbor_interference_db": 4.8,
+          "payload_preview": {
+            "interface": "O-RAN E2SM-RC",
+            "cell_id": "JOE-F101",
+            "tx_power_offset_db": 6.0
+          }
+        },
+        {
+          "action_id": "tilt_and_prb_rebalance",
+          "label": "Electrical Tilt -2.0 deg + Handover +3 dB + 25% URLLC PRB Floor",
+          "local_fallback": false,
+          "security_ok": true,
+          "post_rtt_ms": 14.8,
+          "post_rtt_std": 1.4,
+          "post_loss_pct": 0.04,
+          "post_loss_std": 0.01,
+          "post_power_w": 765.0,
+          "post_aux_val": 16.9,
+          "neighbor_interference_db": 0.6,
+          "payload_preview": {
+            "interface": "O-RAN A1 + E2SM-RC",
+            "cell_id": "JOE-F101",
+            "ret_tilt_deg": -2.0,
+            "cio_handover_db": 3.0,
+            "urllc_prb_min_pct": 25
+          }
+        },
+        {
+          "action_id": "local_sram_prb_guard",
+          "label": "Local SRAM Deterministic PRB Guard (Offline Safe)",
+          "local_fallback": true,
+          "security_ok": true,
+          "post_rtt_ms": 18.2,
+          "post_rtt_std": 1.8,
+          "post_loss_pct": 0.09,
+          "post_loss_std": 0.02,
+          "post_power_w": 790.0,
+          "post_aux_val": 13.8,
+          "neighbor_interference_db": 0.3,
+          "payload_preview": {
+            "interface": "Local RIC SRAM Table",
+            "cell_id": "JOE-F101",
+            "best_effort_cap_pct": 55,
+            "urllc_prb_min_pct": 30
+          }
+        }
+      ]
+    },
+    "edgepulse": {
+      "id": "edgepulse",
+      "name": "EdgePulse — AI-RAN Physical AI Workload Router",
+      "short_label": "2. EdgePulse (AI-RAN vs. Cloud Robotics)",
+      "nokia_pillar": "AI-RAN (Nokia anyRAN + NVIDIA ARC) + Physical AI",
+      "interface_spec": "Nokia AI-RAN MEC Router + 3GPP Edge Discovery",
+      "node_label": "Joensuu Campus AMR & Drone Corridor",
+      "event_button_label": "Trigger Obstacle Corridor & Cloud Backhaul Congestion",
+      "event_description": "Autonomous delivery robot enters pedestrian corridor (35 ms braking deadline) while central cloud RTT spikes to 132 ms.",
+      "aux_label": "Uplink Backhaul (Mbps)",
+      "seed": 20261205,
+      "baseline": {
+        "rtt_ms": 18.0,
+        "rtt_std": 1.5,
+        "loss_pct": 0.04,
+        "loss_std": 0.01,
+        "power_w": 410.0,
+        "power_std": 10.0,
+        "aux_val": 3.2,
+        "aux_std": 0.4
+      },
+      "fault": {
+        "rtt_ms": 132.0,
+        "rtt_std": 11.0,
+        "loss_pct": 2.90,
+        "loss_std": 0.35,
+        "power_w": 465.0,
+        "power_std": 14.0,
+        "aux_val": 24.5,
+        "aux_std": 2.1
+      },
+      "sla_bounds": {
+        "max_p95_rtt_ms": 35.0,
+        "max_p95_loss_pct": 0.30,
+        "max_power_w": 480.0,
+        "max_neighbor_interference_db": 1.5
+      },
+      "candidates": [
+        {
+          "action_id": "keep_central_cloud",
+          "label": "Keep Raw 4K Stream on Central Cloud GPU",
+          "local_fallback": false,
+          "security_ok": true,
+          "post_rtt_ms": 124.0,
+          "post_rtt_std": 9.0,
+          "post_loss_pct": 1.80,
+          "post_loss_std": 0.25,
+          "post_power_w": 455.0,
+          "post_aux_val": 22.8,
+          "neighbor_interference_db": 0.4,
+          "payload_preview": {
+            "target": "eu-central-hyperscaler",
+            "stream_mode": "raw_4k_h265",
+            "uplink_mbps": 22.8
+          }
+        },
+        {
+          "action_id": "route_airan_arc_edge",
+          "label": "Shift Vision + Reasoning to Local Nokia AI-RAN ARC Node",
+          "local_fallback": false,
+          "security_ok": true,
+          "post_rtt_ms": 16.4,
+          "post_rtt_std": 1.3,
+          "post_loss_pct": 0.05,
+          "post_loss_std": 0.012,
+          "post_power_w": 422.0,
+          "post_aux_val": 2.4,
+          "neighbor_interference_db": 0.5,
+          "payload_preview": {
+            "target": "nokia-airan-arc-joe01",
+            "stream_mode": "on_prem_vision_metadata_only",
+            "uplink_mbps": 2.4
+          }
+        },
+        {
+          "action_id": "on_device_quantized_safety",
+          "label": "On-Robot Quantized Safety Brake Mode (Offline Safe)",
+          "local_fallback": true,
+          "security_ok": true,
+          "post_rtt_ms": 23.5,
+          "post_rtt_std": 2.1,
+          "post_loss_pct": 0.08,
+          "post_loss_std": 0.015,
+          "post_power_w": 405.0,
+          "post_aux_val": 0.4,
+          "neighbor_interference_db": 0.1,
+          "payload_preview": {
+            "target": "robot-mcu-int8",
+            "max_speed_m_s": 1.0,
+            "uplink_mbps": 0.4
+          }
+        }
+      ]
+    },
+    "intentnet": {
+      "id": "intentnet",
+      "name": "IntentNet — Programmable CAMARA v1 & Anti-Fraud Slice Controller",
+      "short_label": "3. IntentNet (Network as Code + CAMARA v1)",
+      "nokia_pillar": "Network as Code (NaC) + CAMARA v1 + MCP",
+      "interface_spec": "CAMARA QoD v1 + Location Verification v1 + SIM-Swap v1 via MCP",
+      "node_label": "Joensuu Medical Drone Dispatch Slice",
+      "event_button_label": "Submit Urgent Drone QoD Intent + Spoofed Client Request",
+      "event_description": "Medical drone fleet requests QOS_E low-latency slice during peak congestion while an unverified SIM-swapped client requests control access.",
+      "aux_label": "Reserved Slice (Mbps)",
+      "seed": 20261206,
+      "baseline": {
+        "rtt_ms": 19.0,
+        "rtt_std": 1.6,
+        "loss_pct": 0.05,
+        "loss_std": 0.01,
+        "power_w": 750.0,
+        "power_std": 11.0,
+        "aux_val": 25.0,
+        "aux_std": 1.0
+      },
+      "fault": {
+        "rtt_ms": 108.0,
+        "rtt_std": 8.5,
+        "loss_pct": 3.60,
+        "loss_std": 0.40,
+        "power_w": 795.0,
+        "power_std": 15.0,
+        "aux_val": 4.5,
+        "aux_std": 0.8
+      },
+      "sla_bounds": {
+        "max_p95_rtt_ms": 28.0,
+        "max_p95_loss_pct": 0.20,
+        "max_power_w": 830.0,
+        "max_neighbor_interference_db": 1.5
+      },
+      "candidates": [
+        {
+          "action_id": "unverified_qod_grant",
+          "label": "Grant QoD Slice Without SIM-Swap & Geofence Check",
+          "local_fallback": false,
+          "security_ok": false,
+          "post_rtt_ms": 20.0,
+          "post_rtt_std": 1.8,
+          "post_loss_pct": 0.06,
+          "post_loss_std": 0.015,
+          "post_power_w": 780.0,
+          "post_aux_val": 25.0,
+          "neighbor_interference_db": 0.7,
+          "payload_preview": {
+            "route": "POST /quality-on-demand/v1/sessions",
+            "sim_swap_checked": false,
+            "qosProfile": "QOS_E"
+          }
+        },
+        {
+          "action_id": "verified_camara_mcp_chain",
+          "label": "Run SIM-Swap v1 + Location Verify v1 -> Provision CAMARA QoD QOS_E",
+          "local_fallback": false,
+          "security_ok": true,
+          "post_rtt_ms": 17.2,
+          "post_rtt_std": 1.4,
+          "post_loss_pct": 0.04,
+          "post_loss_std": 0.01,
+          "post_power_w": 772.0,
+          "post_aux_val": 26.5,
+          "neighbor_interference_db": 0.6,
+          "payload_preview": {
+            "mcp_chain": [
+              "POST /sim-swap/v1/check",
+              "POST /location-verification/v1/verify",
+              "POST /quality-on-demand/v1/sessions"
+            ],
+            "qosProfile": "QOS_E",
+            "duration_s": 2700
+          }
+        },
+        {
+          "action_id": "pre_staged_dscp_profile",
+          "label": "Local Pre-Authorized DSCP Emergency Marking (Offline Safe)",
+          "local_fallback": true,
+          "security_ok": true,
+          "post_rtt_ms": 21.5,
+          "post_rtt_std": 1.9,
+          "post_loss_pct": 0.08,
+          "post_loss_std": 0.018,
+          "post_power_w": 768.0,
+          "post_aux_val": 20.0,
+          "neighbor_interference_db": 0.4,
+          "payload_preview": {
+            "interface": "Local UPF Cached Policy",
+            "dscp_class": "EF_46",
+            "whitelist_only": true
+          }
+        }
+      ]
+    },
+    "ecowave": {
+      "id": "ecowave",
+      "name": "EcoWave — ISAC Presence Sensing & Carrier Micro-Sleep",
+      "short_label": "4. EcoWave (ISAC RF Sensing + Green RAN)",
+      "nokia_pillar": "ISAC (3GPP Rel-19/20) + Right-Sized Zero-Emission RAN",
+      "interface_spec": "OFDM CSI Doppler Monitor + O-RAN E2 Carrier Sleep Control",
+      "node_label": "UEF Futura Building Indoor/Campus Cluster",
+      "event_button_label": "Trigger Night Empty-Zone Waste + Sudden Worker Entry",
+      "event_description": "Off-peak empty zone burns 840 W on idle 3.5 GHz power amplifiers while requiring < 25 ms wake on human entry without cameras.",
+      "aux_label": "CSI Doppler Score",
+      "seed": 20261207,
+      "baseline": {
+        "rtt_ms": 14.0,
+        "rtt_std": 1.1,
+        "loss_pct": 0.03,
+        "loss_std": 0.007,
+        "power_w": 340.0,
+        "power_std": 9.0,
+        "aux_val": 1.2,
+        "aux_std": 0.2
+      },
+      "fault": {
+        "rtt_ms": 68.0,
+        "rtt_std": 6.5,
+        "loss_pct": 1.95,
+        "loss_std": 0.25,
+        "power_w": 845.0,
+        "power_std": 15.0,
+        "aux_val": 9.4,
+        "aux_std": 0.9
+      },
+      "sla_bounds": {
+        "max_p95_rtt_ms": 24.0,
+        "max_p95_loss_pct": 0.18,
+        "max_power_w": 580.0,
+        "max_neighbor_interference_db": 1.5
+      },
+      "candidates": [
+        {
+          "action_id": "blind_deep_shutdown",
+          "label": "Blind 5-Minute Deep Carrier Shutdown (420 ms Wake Delay)",
+          "local_fallback": false,
+          "security_ok": true,
+          "post_rtt_ms": 85.0,
+          "post_rtt_std": 12.0,
+          "post_loss_pct": 1.40,
+          "post_loss_std": 0.22,
+          "post_power_w": 265.0,
+          "post_aux_val": 9.1,
+          "neighbor_interference_db": 0.1,
+          "payload_preview": {
+            "interface": "O-RAN O1 Power",
+            "sleep_mode": "deep_cell_off",
+            "wake_latency_ms": 420
+          }
+        },
+        {
+          "action_id": "isac_csi_micro_sleep",
+          "label": "ISAC CSI Presence Trigger + 12 ms Secondary Carrier Micro-Sleep",
+          "local_fallback": false,
+          "security_ok": true,
+          "post_rtt_ms": 15.2,
+          "post_rtt_std": 1.3,
+          "post_loss_pct": 0.04,
+          "post_loss_std": 0.009,
+          "post_power_w": 515.0,
+          "post_aux_val": 8.9,
+          "neighbor_interference_db": 0.3,
+          "payload_preview": {
+            "interface": "PHY CSI + E2SM-RC",
+            "umbrella_band": "800MHz_active",
+            "capacity_3500MHz": "csi_triggered_micro_sleep",
+            "wake_latency_ms": 12
+          }
+        },
+        {
+          "action_id": "local_symbol_muting",
+          "label": "Local Baseband Symbol Muting Only (Offline Safe)",
+          "local_fallback": true,
+          "security_ok": true,
+          "post_rtt_ms": 14.6,
+          "post_rtt_std": 1.2,
+          "post_loss_pct": 0.04,
+          "post_loss_std": 0.009,
+          "post_power_w": 555.0,
+          "post_aux_val": 8.8,
+          "neighbor_interference_db": 0.2,
+          "payload_preview": {
+            "interface": "Local Baseband Slot Muting",
+            "sleep_mode": "symbol_micro_sleep",
+            "wake_latency_ms": 1
+          }
+        }
+      ]
+    },
+    "photon_nordic": {
+      "id": "photon_nordic",
+      "name": "PhotonNordic — Optical + RAN Fault Isolation & Rural Survivability",
+      "short_label": "5. PhotonNordic (Joensuu Optical + Rural Wildcard)",
+      "nokia_pillar": "Nokia Optical + RAN Cross-Layer AgenticOps + Survivability",
+      "interface_spec": "Nokia O1 Optical dBm + O-RAN E2 + Local SRAM Rationing",
+      "node_label": "North Karelia Forestry Corridor NK-OPT-04",
+      "event_button_label": "Inject Wet-Snow Fiber Attenuation (-23.5 dBm) on Backhaul",
+      "event_description": "Fiber micro-bend drops optical RX power from -9.0 dBm to -23.5 dBm; radio SINR stays healthy (17.8 dB) while backhaul drops packets.",
+      "aux_label": "Optical RX (dBm)",
+      "seed": 20261208,
+      "baseline": {
+        "rtt_ms": 15.5,
+        "rtt_std": 1.3,
+        "loss_pct": 0.03,
+        "loss_std": 0.008,
+        "power_w": 710.0,
+        "power_std": 11.0,
+        "aux_val": -9.0,
+        "aux_std": 0.35
+      },
+      "fault": {
+        "rtt_ms": 142.0,
+        "rtt_std": 12.0,
+        "loss_pct": 5.20,
+        "loss_std": 0.55,
+        "power_w": 725.0,
+        "power_std": 12.0,
+        "aux_val": -23.5,
+        "aux_std": 0.8
+      },
+      "sla_bounds": {
+        "max_p95_rtt_ms": 30.0,
+        "max_p95_loss_pct": 0.25,
+        "max_power_w": 780.0,
+        "max_neighbor_interference_db": 1.5
+      },
+      "candidates": [
+        {
+          "action_id": "misdiagnosed_ran_retilt",
+          "label": "Naive RAN-Only Antenna Retilt (Ignores Optical RX Drop)",
+          "local_fallback": false,
+          "security_ok": true,
+          "post_rtt_ms": 136.0,
+          "post_rtt_std": 11.0,
+          "post_loss_pct": 4.90,
+          "post_loss_std": 0.50,
+          "post_power_w": 740.0,
+          "post_aux_val": -23.4,
+          "neighbor_interference_db": 2.2,
+          "payload_preview": {
+            "interface": "O-RAN E2SM-RC",
+            "error": "Misdiagnosed transport loss as RF interference",
+            "ret_tilt_deg": -4.0
+          }
+        },
+        {
+          "action_id": "optical_protection_switch",
+          "label": "Cross-Layer Protection Wavelength Switch + Harvester Telemetry Priority",
+          "local_fallback": false,
+          "security_ok": true,
+          "post_rtt_ms": 17.4,
+          "post_rtt_std": 1.5,
+          "post_loss_pct": 0.05,
+          "post_loss_std": 0.011,
+          "post_power_w": 718.0,
+          "post_aux_val": -9.6,
+          "neighbor_interference_db": 0.2,
+          "payload_preview": {
+            "interface": "Nokia SMO Cross-Domain O1 + E2",
+            "optical_path": "switch_protection_lambda_2",
+            "critical_slice_mbps": 15.0
+          }
+        },
+        {
+          "action_id": "isolated_sram_microwave_ration",
+          "label": "Disconnected SRAM Mode + Backup Microwave Safety Rationing (Offline Safe)",
+          "local_fallback": true,
+          "security_ok": true,
+          "post_rtt_ms": 22.8,
+          "post_rtt_std": 2.0,
+          "post_loss_pct": 0.11,
+          "post_loss_std": 0.02,
+          "post_power_w": 695.0,
+          "post_aux_val": -14.0,
+          "neighbor_interference_db": 0.1,
+          "payload_preview": {
+            "interface": "Local SRAM Survivability Controller",
+            "backup_link": "microwave_15mbps",
+            "drop_non_safety_video": true
+          }
+        }
+      ]
+    }
+  }
+}
