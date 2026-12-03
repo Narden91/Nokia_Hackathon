@@ -33,8 +33,8 @@
   4. *(Click **2. Approve & Apply Verified Action**)* *"With one operator click—or bounded auto-apply—P95 latency recovers to baseline, every check writes to the action log, and toggling **Offline Backhaul Cut** confirms local deterministic survivability."*
 
 ### Slide 6 — Measured Simulation Impact & Safety Bounds (`3:15–3:40`, 25 s — Nikita)
-- **Visual:** Verified before/after table from 500 seeded simulation episodes + Privacy & EU AI Act compliance box.
-- **Spoken:** *"Across 500 seeded simulation runs, our verified policy cuts P95 fault latency by over 80 percent while blocking 100 percent of neighbor-violating actions—consuming under 15 watts of edge CPU budget and reading zero subscriber payload or IMSI data."*
+- **Visual:** Verified before/after table from 200 seeded simulation episodes + Privacy & EU AI Act compliance box.
+- **Spoken:** *"Across 200 seeded simulation runs, our verified policy cuts P95 fault latency by over 80 percent while blocking 100 percent of neighbor-violating actions—consuming under 15 watts of edge CPU budget and reading zero subscriber payload or IMSI data."*
 
 ### Slide 7 — Next Steps with Nokia (`3:40–3:55`, 15 s — Nikita)
 - **Visual:** Turquoise UEF closing layout with 3 concrete pilot steps (`Week 2`, `Month 2`, `Month 6`).

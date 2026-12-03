@@ -1,4 +1,4 @@
-"""Streamlit two-timescale network control cockpit for Team Initial C."""
+"""General-purpose 10-archetype control & optimization cockpit for Team Initial C."""
 
 from __future__ import annotations
 
@@ -6,8 +6,9 @@ from datetime import datetime
 import json
 from pathlib import Path
 import sys
+from typing import Any
 
-import numpy as np
+import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
@@ -15,31 +16,110 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from src.simulator import load_config, run_benchmark_episodes, simulate_window  # noqa: E402
+from src.simulator import load_config  # noqa: E402
+from src.solvers import (  # noqa: E402
+    extract_document_chunks,
+    get_all_archetype_labels,
+    load_csv_bytes,
+    run_archetype,
+)
 
 st.set_page_config(
-    page_title="Team Initial C — Nokia Network Control Cockpit",
+    page_title="Team Initial C — Nokia AI Decision Cockpit",
     layout="wide",
 )
 
-st.markdown(
-    """
-    <style>
-    .block-container { padding-top: 1.4rem; padding-bottom: 1.5rem; }
-    div[data-testid="stMetric"] {
-        background-color: #F3F6F7;
-        border-left: 4px solid #005D7B;
-        padding: 10px 14px;
-        border-radius: 4px;
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
 
-cfg = load_config()
-scenarios = cfg["scenarios"]
+@st.cache_data(max_entries=4)
+def get_cached_config() -> dict[str, Any]:
+    return load_config()
+
+
+@st.cache_data(max_entries=8)
+def parse_uploaded_payload(file_name: str, raw_bytes: bytes) -> dict[str, Any]:
+    suffix = Path(file_name).suffix.lower()
+    if suffix == ".csv":
+        return {"kind": "csv", "df": load_csv_bytes(raw_bytes)}
+    if suffix == ".pdf":
+        return {"kind": "doc", "chunks": extract_document_chunks(file_name, raw_bytes)}
+    text_lines = raw_bytes.decode("utf-8", errors="replace").splitlines()
+    return {
+        "kind": "text",
+        "lines": [ln for ln in text_lines if ln.strip()],
+        "chunks": extract_document_chunks(file_name, raw_bytes),
+    }
+
+
+def build_plotly_figure(spec: dict[str, Any], accent: str = "#005D7B") -> go.Figure:
+    fig = go.Figure()
+    kind = spec["kind"]
+
+    if kind == "line":
+        fig.add_trace(
+            go.Scatter(
+                x=spec["x"],
+                y=spec["y"],
+                mode="lines+markers",
+                line={"color": accent, "width": 2.5},
+                name=spec["y_label"],
+            )
+        )
+    elif kind == "bar":
+        fig.add_trace(
+            go.Bar(
+                x=spec["x"],
+                y=spec["y"],
+                marker_color=accent,
+                name=spec["y_label"],
+            )
+        )
+    elif kind == "scatter2d":
+        for grp in spec["groups"]:
+            fig.add_trace(
+                go.Scatter(
+                    x=grp["x"],
+                    y=grp["y"],
+                    mode="markers",
+                    name=grp["name"],
+                    marker={
+                        "color": grp["color"],
+                        "size": grp["size"],
+                        "symbol": grp["symbol"],
+                    },
+                )
+            )
+
+    if "threshold" in spec:
+        fig.add_hline(
+            y=spec["threshold"],
+            line_dash="dash",
+            line_color="#C62828",
+            annotation_text=spec.get("threshold_label", ""),
+        )
+    if "vline" in spec:
+        fig.add_vline(
+            x=spec["vline"],
+            line_dash="dash",
+            line_color="#146C43",
+            annotation_text=spec.get("vline_label", ""),
+        )
+
+    fig.update_layout(
+        title=spec["title"],
+        xaxis_title=spec["x_label"],
+        yaxis_title=spec["y_label"],
+        height=295,
+        margin={"l": 20, "r": 20, "t": 42, "b": 25},
+        template="plotly_white",
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.01, "x": 0.0},
+    )
+    return fig
+
+
+cfg = get_cached_config()
+scenarios_cfg = cfg["scenarios"]
 team_info = cfg["team"]
+all_labels = get_all_archetype_labels(scenarios_cfg)
 
 if "sim_mode" not in st.session_state:
     st.session_state.sim_mode = "nominal"
@@ -47,6 +127,15 @@ if "action_log" not in st.session_state:
     st.session_state.action_log = []
 if "active_scenario" not in st.session_state:
     st.session_state.active_scenario = "twinguard"
+
+uploaded_df: pd.DataFrame | None = None
+uploaded_lines: list[str] | None = None
+uploaded_chunks: list[dict[str, str]] | None = None
+target_col: str | None = None
+group_col: str | None = None
+cost_fn = 500.0
+cost_fp = 35.0
+custom_query = ""
 
 with st.sidebar:
     st.markdown("### Team Initial C")
@@ -56,42 +145,147 @@ with st.sidebar:
     )
     st.divider()
 
-    scenario_ids = list(scenarios.keys())
+    archetype_ids = list(all_labels.keys())
     chosen_id = st.selectbox(
-        "Select Challenge Archetype",
-        options=scenario_ids,
-        format_func=lambda sid: scenarios[sid]["short_label"],
-        index=scenario_ids.index(st.session_state.active_scenario),
+        "Select challenge archetype (1–10)",
+        options=archetype_ids,
+        format_func=lambda aid: all_labels[aid],
+        index=archetype_ids.index(st.session_state.active_scenario),
     )
     if chosen_id != st.session_state.active_scenario:
         st.session_state.active_scenario = chosen_id
         st.session_state.sim_mode = "nominal"
 
     offline_mode = st.toggle(
-        "Simulate Backhaul / Cloud Cut (Offline Mode)",
+        "Simulate backhaul / cloud cut (offline mode)",
         value=False,
-        help="Disconnects upstream SMO/Cloud links so only local SRAM fallback policies can run.",
+        help="Disconnects upstream controllers so only local edge fallback policies can execute.",
     )
 
-    st.divider()
-    scenario = scenarios[chosen_id]
-    st.markdown(f"**Nokia Stack:** {scenario['nokia_pillar']}")
-    st.markdown(f"**Interfaces:** `{scenario['interface_spec']}`")
-    st.markdown(f"**Target Node:** {scenario['node_label']}")
+    uploaded_file = st.file_uploader(
+        "Optional competition file (.csv, .log, .txt, .pdf)",
+        type=["csv", "log", "txt", "md", "pdf"],
+        help="Drop in real hackathon data to override the built-in seeded generator.",
+    )
+    if uploaded_file is not None:
+        parsed = parse_uploaded_payload(uploaded_file.name, uploaded_file.getvalue())
+        if parsed["kind"] == "csv":
+            uploaded_df = parsed["df"]
+            st.caption(f"Loaded `{uploaded_file.name}` ({len(uploaded_df)} rows, {uploaded_df.shape[1]} cols)")
+        elif parsed["kind"] == "doc":
+            uploaded_chunks = parsed["chunks"]
+            st.caption(f"Indexed `{uploaded_file.name}` ({len(uploaded_chunks)} cited spans)")
+        else:
+            uploaded_lines = parsed["lines"]
+            uploaded_chunks = parsed["chunks"]
+            st.caption(f"Loaded `{uploaded_file.name}` ({len(uploaded_lines)} log/text lines)")
 
-    if st.button("Save Reproducible Run JSON", key="btn_save"):
+    if chosen_id == "tabular_maint":
+        if uploaded_df is not None and len(uploaded_df.columns) >= 2:
+            cols = list(uploaded_df.columns)
+            target_col = st.selectbox("Target column", options=cols, index=len(cols) - 1)
+            grp_opts = ["(Auto block split)"] + [c for c in cols if c != target_col]
+            picked_grp = st.selectbox("Group / site split column", options=grp_opts, index=0)
+            group_col = None if picked_grp == "(Auto block split)" else picked_grp
+        c_col1, c_col2 = st.columns(2)
+        cost_fn = float(c_col1.number_input("Missed fault (EUR)", min_value=10.0, value=500.0, step=50.0))
+        cost_fp = float(c_col2.number_input("False roll (EUR)", min_value=5.0, value=35.0, step=5.0))
+
+    if chosen_id == "log_copilot":
+        custom_query = st.text_input(
+            "Runbook search query",
+            value="",
+            placeholder="e.g. optical rx power protection lambda",
+        )
+
+# Pre-evaluate current archetype once before action buttons so button states and logs stay consistent
+preview_run = run_archetype(
+    archetype_id=chosen_id,
+    scenarios_cfg=scenarios_cfg,
+    mode=st.session_state.sim_mode,
+    offline_mode=offline_mode,
+    uploaded_df=uploaded_df,
+    uploaded_lines=uploaded_lines,
+    uploaded_chunks=uploaded_chunks,
+    query=custom_query,
+    target_col=target_col,
+    group_col=group_col,
+    cost_fn=cost_fn,
+    cost_fp=cost_fp,
+)
+
+btn_c1, btn_c2, btn_c3 = st.columns([2.2, 2.2, 1.4])
+state_changed = False
+
+with btn_c1:
+    if st.button(f"1. {preview_run.event_button_label}", key="btn_inject", width="stretch"):
+        st.session_state.sim_mode = "fault"
+        state_changed = True
+        ts = datetime.now().strftime("%H:%M:%S")
+        st.session_state.action_log.append(
+            f"[{ts}] EVENT ({chosen_id}): {preview_run.event_description}"
+        )
+with btn_c2:
+    approve_disabled = st.session_state.sim_mode != "fault"
+    if st.button(
+        "2. Approve & Apply Verified Fix",
+        key="btn_approve",
+        type="primary",
+        disabled=approve_disabled,
+        width="stretch",
+    ):
+        sel = preview_run.selected
+        st.session_state.sim_mode = "remediated"
+        state_changed = True
+        ts = datetime.now().strftime("%H:%M:%S")
+        metrics_inline = ", ".join(f"{k}={v}" for k, v in sel.metrics.items())
+        st.session_state.action_log.append(
+            f"[{ts}] APPLIED ({sel.action_id}): {metrics_inline}, Offline={offline_mode}"
+        )
+with btn_c3:
+    if st.button("Reset Baseline", key="btn_reset", width="stretch"):
+        st.session_state.sim_mode = "nominal"
+        state_changed = True
+
+run = (
+    run_archetype(
+        archetype_id=chosen_id,
+        scenarios_cfg=scenarios_cfg,
+        mode=st.session_state.sim_mode,
+        offline_mode=offline_mode,
+        uploaded_df=uploaded_df,
+        uploaded_lines=uploaded_lines,
+        uploaded_chunks=uploaded_chunks,
+        query=custom_query,
+        target_col=target_col,
+        group_col=group_col,
+        cost_fn=cost_fn,
+        cost_fp=cost_fp,
+    )
+    if state_changed
+    else preview_run
+)
+
+with st.sidebar:
+    st.divider()
+    st.markdown(f"**Nokia Stack:** {run.nokia_pillar}")
+    st.markdown(f"**Interfaces:** `{run.interface_spec}`")
+    st.markdown(f"**Target Node:** {run.node_label}")
+
+    if st.button("Save Reproducible Run JSON", key="btn_save", width="stretch"):
         out_dir = ROOT_DIR / "outputs"
         out_dir.mkdir(parents=True, exist_ok=True)
-        bench_save = run_benchmark_episodes(scenario, offline_mode=offline_mode, n_episodes=200)
         out_file = out_dir / f"latest_run_{chosen_id}.json"
         out_file.write_text(
             json.dumps(
                 {
-                    "scenario_id": chosen_id,
-                    "seed": scenario["seed"],
+                    "archetype_id": chosen_id,
+                    "seed": run.seed,
+                    "mode": st.session_state.sim_mode,
                     "offline_mode": offline_mode,
-                    "sla_bounds": scenario["sla_bounds"],
-                    "benchmark_200_episodes": bench_save,
+                    "selected_action_id": run.selected.action_id,
+                    "selected_payload": run.selected.payload_preview,
+                    "benchmark_metrics": run.benchmark_metrics,
                 },
                 indent=2,
             ),
@@ -99,198 +293,72 @@ with st.sidebar:
         )
         st.success(f"Saved {out_file.name}")
 
-st.markdown(f"## {scenario['name']}")
+st.markdown(f"## {run.name}")
 st.markdown(
-    f"**Node:** `{scenario['node_label']}` &nbsp;|&nbsp; "
-    f"**Control Plane:** `{scenario['interface_spec']}` &nbsp;|&nbsp; "
-    f"**Backhaul State:** {'`OFFLINE — Local SRAM Survivability`' if offline_mode else '`ONLINE — Full SMO + Digital Twin`'}"
+    f"**Node:** `{run.node_label}` &nbsp;|&nbsp; "
+    f"**Control Plane:** `{run.interface_spec}` &nbsp;|&nbsp; "
+    f"**Backhaul State:** {'`OFFLINE — Local Survivability Policy`' if offline_mode else '`ONLINE — Full Controller + Safety Verifier`'}"
 )
 
-btn_c1, btn_c2, btn_c3 = st.columns([2.2, 2.2, 1.4])
-with btn_c1:
-    if st.button(f"1. {scenario['event_button_label']}", key="btn_inject", width="stretch"):
-        st.session_state.sim_mode = "fault"
-        ts = datetime.now().strftime("%H:%M:%S")
-        st.session_state.action_log.append(
-            f"[{ts}] EVENT ({chosen_id}): {scenario['event_description']}"
+metric_cols = st.columns(5)
+for col, kpi in zip(metric_cols[:4], run.kpis):
+    with col:
+        with st.container(border=True):
+            st.metric(kpi.label, kpi.value, delta=kpi.delta, delta_color=kpi.delta_color)
+with metric_cols[4]:
+    with st.container(border=True):
+        st.metric(
+            "Fast-Loop CPU Time",
+            f"{run.fast_cpu_ms:.2f} ms",
+            delta="Zero LLM in fast path",
+            delta_color="off",
         )
-with btn_c2:
-    approve_disabled = st.session_state.sim_mode != "fault"
-    if st.button(
-        "2. Approve & Apply Twin-Verified Fix",
-        key="btn_approve",
-        type="primary",
-        disabled=approve_disabled,
-        width="stretch",
-    ):
-        sim_preview = simulate_window(scenario, mode="fault", offline_mode=offline_mode)
-        sel = sim_preview["selected"]
-        st.session_state.sim_mode = "remediated"
-        ts = datetime.now().strftime("%H:%M:%S")
-        st.session_state.action_log.append(
-            f"[{ts}] APPLIED ({sel.action_id}): P95 RTT={sel.p95_rtt_ms:.1f} ms, "
-            f"P95 Loss={sel.p95_loss_pct:.2f}%, Offline={offline_mode}"
-        )
-with btn_c3:
-    if st.button("Reset Baseline", key="btn_reset", width="stretch"):
-        st.session_state.sim_mode = "nominal"
 
-sim = simulate_window(scenario, mode=st.session_state.sim_mode, offline_mode=offline_mode)
-samples = sim["samples"]
-ewma_score = sim["ewma_score"]
-threshold = sim["threshold"]
-selected = sim["selected"]
-bounds = scenario["sla_bounds"]
-
-tail_slice = samples[-8:]
-cur_p95_rtt = float(np.percentile(tail_slice[:, 0], 95))
-cur_p95_loss = float(np.percentile(tail_slice[:, 1], 95))
-cur_power = float(np.mean(tail_slice[:, 2]))
-cur_aux = float(np.mean(tail_slice[:, 3]))
-
-k1, k2, k3, k4, k5 = st.columns(5)
-k1.metric(
-    "Window P95 RTT",
-    f"{cur_p95_rtt:.1f} ms",
-    delta=f"{cur_p95_rtt - scenario['baseline']['rtt_ms']:+.1f} ms vs base",
-    delta_color="inverse",
-)
-k2.metric(
-    "Window P95 Loss",
-    f"{cur_p95_loss:.2f} %",
-    delta=f"{cur_p95_loss - scenario['baseline']['loss_pct']:+.2f} % vs base",
-    delta_color="inverse",
-)
-k3.metric(
-    "Site Power Draw",
-    f"{cur_power:.0f} W",
-    delta=f"{cur_power - scenario['baseline']['power_w']:+.0f} W vs base",
-    delta_color="inverse",
-)
-k4.metric(
-    scenario["aux_label"],
-    f"{cur_aux:.1f}",
-    delta=f"{cur_aux - scenario['baseline']['aux_val']:+.1f} vs base",
-)
-k5.metric(
-    "Fast-Loop CPU Time",
-    f"{sim['fast_cpu_ms']:.2f} ms",
-    delta="Zero LLM in fast path",
-    delta_color="off",
-)
-
-ticks = list(range(1, len(samples) + 1))
 ch_left, ch_right = st.columns(2)
-
 with ch_left:
-    fig_kpi = go.Figure()
-    fig_kpi.add_trace(
-        go.Scatter(
-            x=ticks,
-            y=samples[:, 0],
-            mode="lines+markers",
-            name="RTT Latency (ms)",
-            line={"color": "#005D7B", "width": 2.5},
-        )
-    )
-    fig_kpi.add_hline(
-        y=bounds["max_p95_rtt_ms"],
-        line_dash="dash",
-        line_color="#C62828",
-        annotation_text=f"SLA Ceiling ({bounds['max_p95_rtt_ms']:.0f} ms)",
-    )
-    fig_kpi.update_layout(
-        title="Live Telemetry: Round-Trip Latency vs. SLA Ceiling",
-        xaxis_title="Control Tick (100 ms / step)",
-        yaxis_title="Latency (ms)",
-        height=290,
-        margin={"l": 20, "r": 20, "t": 40, "b": 25},
-        template="plotly_white",
-    )
-    st.plotly_chart(fig_kpi, width="stretch")
-
+    st.plotly_chart(build_plotly_figure(run.left_chart, accent="#005D7B"), width="stretch")
 with ch_right:
-    fig_det = go.Figure()
-    fig_det.add_trace(
-        go.Scatter(
-            x=ticks,
-            y=ewma_score,
-            mode="lines+markers",
-            name="Mahalanobis EWMA s_t",
-            line={"color": "#077E9E", "width": 2.5},
-        )
-    )
-    fig_det.add_hline(
-        y=threshold,
-        line_dash="dash",
-        line_color="#C62828",
-        annotation_text=f"99.5% Chi-Square Threshold ({threshold:.2f})",
-    )
-    fig_det.update_layout(
-        title="Fast-Loop Detector: Multivariate Mahalanobis Drift Score",
-        xaxis_title="Control Tick (100 ms / step)",
-        yaxis_title="EWMA Score s_t",
-        height=290,
-        margin={"l": 20, "r": 20, "t": 40, "b": 25},
-        template="plotly_white",
-    )
-    st.plotly_chart(fig_det, width="stretch")
+    st.plotly_chart(build_plotly_figure(run.right_chart, accent="#077E9E"), width="stretch")
 
 diag_col, twin_col = st.columns([1.05, 1.35])
 
 with diag_col:
     st.markdown("### Fast-Loop State & Typed Control Payload")
     if st.session_state.sim_mode == "nominal":
-        st.info("System Nominal: EWMA drift score stays below the 99.5% chi-square threshold.")
+        st.info(f"System Nominal: {run.status_note}")
     elif st.session_state.sim_mode == "fault":
-        st.error(f"Event Flagged: {scenario['event_description']}")
-        st.markdown(
-            f"**Selected Safe Candidate:** `{selected.label}`  \n"
-            f"**Projected P95 RTT:** `{selected.p95_rtt_ms:.1f} ms` &nbsp;|&nbsp; "
-            f"**Projected P95 Loss:** `{selected.p95_loss_pct:.2f}%`"
-        )
+        st.error(f"Event Flagged: {run.event_description}")
+        metrics_preview = " · ".join(f"**{k}:** `{v}`" for k, v in run.selected.metrics.items())
+        st.markdown(f"**Selected Safe Candidate:** `{run.selected.label}`  \n{metrics_preview}")
     else:
-        st.success(f"Verified Fix Active: `{selected.label}` restored SLA compliance.")
+        st.success(f"Verified Fix Active: `{run.selected.label}` restored operational bounds.")
 
     st.caption("Typed Interface Payload (No raw unstructured CLI commands):")
-    st.code(json.dumps(selected.payload_preview, indent=2), language="json")
+    st.code(json.dumps(run.selected.payload_preview, indent=2), language="json")
 
 with twin_col:
-    st.markdown("### Digital Twin Counterfactual Check (M = 200 Rollouts)")
+    st.markdown("### Counterfactual Safety Verifier")
     rows = []
-    for cand in sim["candidates"]:
-        status_str = (
+    for cand in run.candidates:
+        verdict = (
             "SELECTED (SAFE)"
-            if cand.action_id == selected.action_id
+            if cand.action_id == run.selected.action_id
             else ("SAFE BACKUP" if cand.passed else f"BLOCKED: {'; '.join(cand.rejection_reasons)}")
         )
-        rows.append(
-            {
-                "Candidate Action": cand.label,
-                "P95 RTT (ms)": f"{cand.p95_rtt_ms:.1f}",
-                "P95 Loss (%)": f"{cand.p95_loss_pct:.2f}",
-                "Power (W)": f"{cand.mean_power_w:.0f}",
-                "Neighbor (dB)": f"{cand.neighbor_interference_db:.1f}",
-                "Twin Verdict": status_str,
-            }
-        )
+        row_dict: dict[str, str] = {"Candidate Action": cand.label}
+        row_dict.update(cand.metrics)
+        row_dict["Verifier Verdict"] = verdict
+        rows.append(row_dict)
     st.table(rows)
 
-bench = run_benchmark_episodes(scenario, offline_mode=offline_mode, n_episodes=200)
-st.markdown("### Reproducible 200-Episode Simulation Summary (Slide 6 Numbers)")
-b1, b2, b3 = st.columns(3)
-b1.info(
-    f"**P95 Latency Cut:** `{bench['fault_p95_rtt_ms']:.1f} ms` → "
-    f"`{bench['rem_p95_rtt_ms']:.1f} ms` (**-{bench['rtt_reduction_pct']:.1f}%**)"
-)
-b2.info(
-    f"**P95 Packet-Loss Cut:** `{bench['fault_p95_loss_pct']:.2f}%` → "
-    f"`{bench['rem_p95_loss_pct']:.2f}%` (**-{bench['loss_reduction_pct']:.1f}%**)"
-)
-b3.info(
-    f"**Mean Site Power Shift:** `{bench['fault_mean_power_w']:.0f} W` → "
-    f"`{bench['rem_mean_power_w']:.0f} W` (**{-bench['power_delta_pct']:+.1f}%**)"
-)
+st.markdown("### Reproducible Evaluation Summary (Slide 6 Numbers)")
+s_cols = st.columns(len(run.summary_cards))
+for s_col, (hdr, val) in zip(s_cols, run.summary_cards):
+    s_col.info(f"**{hdr}:** {val}")
+
+if run.detail_rows:
+    with st.expander(run.detail_title, expanded=(chosen_id == "log_copilot")):
+        st.table(run.detail_rows)
 
 with st.expander("Timestamped Operator Action Log (EU AI Act Traceability)", expanded=False):
     if not st.session_state.action_log:

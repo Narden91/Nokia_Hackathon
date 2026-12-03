@@ -17,11 +17,11 @@ Tomorrow's prompt can target **any** Nokia business unit or **any** AI modality 
 | **3** | Programmable 5G, developer APIs, VIP/emergency slice, banking security | Natural-language intent + JSON | Network as Code (`CAMARA v1` + `MCP`) | Typed tool planner + SIM/geofence guard | `configs/scenarios.json` (`intentnet`) |
 | **4** | Green 5G/6G, kWh/CO2 cut, camera-free room/campus occupancy | RF CSI / Doppler + traffic load | 3GPP `ISAC` + Zero-Emission RAN sleep | Presence detector + carrier micro-sleep | `configs/scenarios.json` (`ecowave`) |
 | **5** | Storm fiber cut, optical + wireless, forestry/rural survivability | Optical dBm + RAN SINR | Nokia Optical (`Infinera`) + RAN `O1`/`E2` | Cross-layer fault isolator + SRAM fallback | `configs/scenarios.json` (`photon_nordic`) |
-| **6** | AI data center fabric, GPU cluster congestion, IP/optical routing | Network topology graph + flows | `SR Linux` (YANG/gNMI) + `EDA` + `Infinera` | `networkx` + `scipy.optimize.milp` rerouter | `04_BROAD_PROBLEM_PLAYBOOK.md` (§1) |
-| **7** | GPS jamming/spoofing, border/defense comms, tactical drone tracking | Multi-tower TOA/RSSI + links | `Nokia Defense` + `NestAI` + `ZaiNar` + `CEN` | Huber-weighted `least_squares` trilateration | `04_BROAD_PROBLEM_PLAYBOOK.md` (§2) |
-| **8** | DDoS, botnet traffic, signaling storm, API abuse, NIS2 security | Packet/flow summaries + auth logs | `NetGuard` + `Deepfield` + `CAMARA` Fraud | Shannon flow entropy + `IsolationForest` | `04_BROAD_PROBLEM_PLAYBOOK.md` (§3) |
-| **9** | R&D log root-cause, CI/CD test triage, 3GPP/YANG doc assistant | Raw text logs, tickets, or PDFs | `EDA` GenAI / Assurance Center / R&D AI | Log template clustering + cited TF-IDF/BM25 | `04_BROAD_PROBLEM_PLAYBOOK.md` (§4) |
-| **10** | Factory/mine/port predictive maintenance, churn, hardware failure CSV | Tabular CSV / sensor features | `Nokia DAC` + `MX Industrial Edge (MXIE)` | `HistGradientBoosting` + cost-matrix threshold | `04_BROAD_PROBLEM_PLAYBOOK.md` (§5) |
+| **6** | AI data center fabric, GPU cluster congestion, IP/optical routing | Network topology graph + flows | `SR Linux` (YANG/gNMI) + `EDA` + `Infinera` | `networkx` + `scipy.optimize.linprog` rerouter | `src/solvers.py` (`dc_routing`) |
+| **7** | GPS jamming/spoofing, border/defense comms, tactical drone tracking | Multi-tower TOA/RSSI + links | `Nokia Defense` + `NestAI` + `ZaiNar` + `CEN` | Huber-weighted `least_squares` trilateration | `src/solvers.py` (`gnss_defense`) |
+| **8** | DDoS, botnet traffic, signaling storm, API abuse, NIS2 security | Packet/flow summaries + auth logs | `NetGuard` + `Deepfield` + `CAMARA` Fraud | Shannon flow entropy + `IsolationForest` | `src/solvers.py` (`cyber_ddos`) |
+| **9** | R&D log root-cause, CI/CD test triage, 3GPP/YANG doc assistant | Raw text logs, tickets, or PDFs | `EDA` GenAI / Assurance Center / R&D AI | Log template clustering + cited TF-IDF | `src/solvers.py` (`log_copilot`) |
+| **10** | Factory/mine/port predictive maintenance, churn, hardware failure CSV | Tabular CSV / sensor features | `Nokia DAC` + `MX Industrial Edge (MXIE)` | `HistGradientBoosting` + cost-matrix threshold | `src/solvers.py` (`tabular_maint`) |
 
 ---
 
@@ -61,7 +61,7 @@ Why this structure wins regardless of topic:
 | :--- | :--- | :--- | :--- | :--- |
 | **10:00–10:15** | 15 min | Run `/nokia-prompt-router`; pick Archetype `1–10`; lock objective & constraints. | Boot `streamlit run src/app.py`; adapt layout to chosen modality. | Map prompt terms to Nokia portfolio (`01_NOKIA_2026_STACK.md`) & rubric. |
 | **10:15–10:35** | 20 min | Sketch 4-box diagram; ask Nokia mentors the 3 diagnostic questions below. | Wire interactive trigger, baseline vs. solver comparison, and offline switch. | Record mentor phrases verbatim; draft Slide 2 (Problem) & Slide 4 (Why Nokia). |
-| **10:35–12:15** | 100 min | Implement solver (`src/simulator.py` or `/rapid-solver-recipes`); run `pytest`. | Build live charts, blocked-vs-approved candidate table, and JSON export. | Edit `Nokia_Pitch_Template_2026.pptx` Slides 1–7; prepare ROI/cost math. |
+| **10:35–12:15** | 100 min | Adapt `src/simulator.py` or `src/solvers.py`; run `python -m pytest`. | Tune charts, custom file upload, candidate table, and JSON export. | Edit `Nokia_Pitch_Template_2026.pptx` Slides 1–7; prepare ROI/cost math. |
 | **12:15–12:35** | 20 min | Run 60-second demo + Slide 4 past Nokia mentor (#2); fix flagged weak spots. | Capture high-DPI UI screenshots for Slide 5. | Draft prompt-specific Q&A answers using mentor pushback. |
 | **12:35–13:15** | 40 min | **Stop code edits at 13:15.** Turn off Wi-Fi briefly to confirm offline run. | Run `/uef-pitch-sync` to update Slide 5/6 visuals; check `1920x1080` scaling. | Verify 100% number match across UI, JSON output, Slide 3, and Slide 6. |
 | **13:15–13:55** | 40 min | Timed full rehearsals #1 and #2 (target `3m 50s`). | **13:40:** Record 30-second MP4 screen capture of full demo loop. | Timed rehearsal #3 + 90-second hostile Q&A drill. |

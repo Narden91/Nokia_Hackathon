@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 from copy import deepcopy
 from pathlib import Path
 import sys
@@ -285,11 +286,15 @@ def add_styled_table(
             x_cur += w
 
 
-def build_deck() -> Path:
+def build_deck(scenario_id: str = "twinguard") -> Path:
     cfg = load_config()
     team = cfg["team"]
     scenarios = cfg["scenarios"]
-    primary = scenarios["twinguard"]
+    if scenario_id not in scenarios:
+        valid = ", ".join(scenarios.keys())
+        raise KeyError(f"Unknown scenario '{scenario_id}'. Valid telemetry scenarios: {valid}")
+    primary = scenarios[scenario_id]
+    bounds = primary["sla_bounds"]
     cands, selected = evaluate_digital_twin(primary, offline_mode=False)
     blocked = next(c for c in cands if not c.passed)
     bench = run_benchmark_episodes(primary, offline_mode=False, n_episodes=200)
@@ -314,7 +319,7 @@ def build_deck() -> Path:
         2.82,
         11.20,
         1.20,
-        "[TwinGuard]: Two-Timescale Verified Network Autonomy",
+        primary["name"],
         font_name=FONT_TITLE,
         font_size=29.5,
         bold=True,
@@ -452,9 +457,9 @@ def build_deck() -> Path:
         4.28,
         5.20,
         1.42,
-        f"Blocked by Twin: {blocked.label}",
-        f"Projected P95 RTT {blocked.p95_rtt_ms:.1f} ms, but neighbor interference hits +{blocked.neighbor_interference_db:.1f} dB (> 1.5 dB ceiling).",
-        "VERDICT: REJECTED BEFORE LIVE RADIO",
+        f"Blocked by Twin: {blocked.label[:38]}",
+        f"Reasons: {'; '.join(blocked.rejection_reasons)}.",
+        "VERDICT: REJECTED BEFORE LIVE EXECUTION",
         bg_color=C_ALERT_BG,
         accent_color=C_ALERT,
     )
@@ -464,8 +469,8 @@ def build_deck() -> Path:
         4.28,
         5.20,
         1.42,
-        "Selected by Twin: -2.0 deg Tilt + 25% URLLC Floor",
-        f"Restores P95 RTT to {selected.p95_rtt_ms:.1f} ms and P95 loss to {selected.p95_loss_pct:.2f}% with +{selected.neighbor_interference_db:.1f} dB neighbor load.",
+        f"Selected by Twin: {selected.label[:38]}",
+        f"Restores P95 RTT to {selected.p95_rtt_ms:.1f} ms and P95 loss to {selected.p95_loss_pct:.2f}% (+{selected.neighbor_interference_db:.1f} dB neighbor load).",
         "VERDICT: VERIFIED SAFE",
         bg_color=C_OK_BG,
         accent_color=C_OK,
@@ -536,7 +541,7 @@ def build_deck() -> Path:
         takeaway="Every displayed KPI comes from live execution of src/simulator.py (backup MP4 ready).",
         date_str=date_str,
         footer_str=footer_str,
-        source_note="Right plot generated directly from src/simulator.py (seed=20261204); replace or keep alongside live demo.",
+        source_note=f"Right plot generated directly from src/simulator.py (scenario={scenario_id}, seed={primary['seed']}).",
     )
     add_card(
         s5,
@@ -545,10 +550,10 @@ def build_deck() -> Path:
         4.60,
         3.04,
         "Live 60-Second Demo Sequence",
-        "1. Nominal baseline: P95 RTT ~14.8 ms, drift score below 99.5% chi-square line.\n"
-        "2. Click '1. Inject Fault': RTT spikes >115 ms; detector flags drift in < 2 ms CPU.\n"
-        "3. Inspect Twin Table: +6 dB boost BLOCKED (+4.8 dB neighbor breach).\n"
-        "4. Click '2. Approve Fix' & toggle Offline Cut: SLA restored + SRAM survivability.",
+        f"1. Nominal baseline: RTT ~{primary['baseline']['rtt_ms']:.1f} ms, drift score below 99.5% chi-square line.\n"
+        f"2. Click '1. Inject Event': RTT spikes ~{primary['fault']['rtt_ms']:.0f} ms; detector flags drift in < 2 ms CPU.\n"
+        f"3. Inspect Verifier Table: {blocked.action_id} BLOCKED by safety bounds.\n"
+        "4. Click '2. Approve Fix' & toggle Offline Cut: SLA restored + local fallback.",
         "Run: python -m streamlit run src/app.py",
         bg_color=C_CARD,
         accent_color=C_UEF_DEEP,
@@ -579,7 +584,7 @@ def build_deck() -> Path:
         top=2.58,
         col_widths=[2.75, 2.05, 2.25, 2.05, 1.60],
         row_height=0.40,
-        headers=["Metric (N=200 runs)", "Unmitigated Fault", "Naive +6 dB Boost", "Twin-Verified Fix", "Net Shift"],
+        headers=["Metric (N=200 runs)", "Unmitigated Fault", "Blocked Candidate", "Twin-Verified Fix", "Net Shift"],
         rows=[
             [
                 "P95 RTT Latency",
@@ -596,16 +601,16 @@ def build_deck() -> Path:
                 f"-{bench['loss_reduction_pct']:.1f}%",
             ],
             [
-                "Mean Cell Power",
+                "Mean Site Power",
                 f"{bench['fault_mean_power_w']:.0f} W",
-                f"{blocked.mean_power_w:.0f} W (>860 W)",
+                f"{blocked.mean_power_w:.0f} W (cap {bounds['max_power_w']:.0f})",
                 f"{bench['rem_mean_power_w']:.0f} W (SAFE)",
-                f"-{bench['power_delta_pct']:.1f}%",
+                f"{-bench['power_delta_pct']:+.1f}%",
             ],
             [
                 "Neighbor Interference",
                 "0.8 dB",
-                f"+{blocked.neighbor_interference_db:.1f} dB (>1.5 dB)",
+                f"+{blocked.neighbor_interference_db:.1f} dB (cap {bounds['max_neighbor_interference_db']:.1f})",
                 f"+{selected.neighbor_interference_db:.1f} dB (SAFE)",
                 "0 breaches",
             ],
@@ -821,5 +826,12 @@ def build_deck() -> Path:
 
 
 if __name__ == "__main__":
-    built = build_deck()
-    print(f"Built pitch deck: {built}")
+    parser = argparse.ArgumentParser(description="Rebuild Team Initial C's 10-slide UEF pitch deck.")
+    parser.add_argument(
+        "--scenario",
+        default="twinguard",
+        help="Telemetry scenario ID from configs/scenarios.json (default: twinguard).",
+    )
+    args = parser.parse_args()
+    built = build_deck(scenario_id=args.scenario)
+    print(f"Built pitch deck ({args.scenario}): {built}")

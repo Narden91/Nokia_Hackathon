@@ -1,4 +1,4 @@
-"""Two-timescale network detector and digital twin evaluator for Team Initial C."""
+"""Two-timescale multivariate drift detector and Monte Carlo digital twin evaluator."""
 
 from __future__ import annotations
 
@@ -12,9 +12,19 @@ import numpy as np
 from scipy.stats import chi2
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "configs" / "scenarios.json"
-METRIC_DIM = 4
 EWMA_ALPHA = 0.35
 COV_RIDGE = 1e-4
+
+DEFAULT_METRIC_META: dict[str, str] = {
+    "primary_label": "Window P95 RTT",
+    "primary_unit": "ms",
+    "secondary_label": "Window P95 Loss",
+    "secondary_unit": "%",
+    "power_label": "Site Power Draw",
+    "power_unit": "W",
+    "neighbor_label": "Neighbor (dB)",
+    "tick_label": "Control Tick (100 ms / step)",
+}
 
 
 @dataclass(frozen=True)
@@ -44,13 +54,36 @@ def load_config(config_path: Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]:
         return json.load(fh)
 
 
+def get_metric_meta(scenario: dict[str, Any]) -> dict[str, str]:
+    """Return display labels and units for a telemetry scenario, with sensible defaults."""
+    merged = dict(DEFAULT_METRIC_META)
+    merged["aux_label"] = scenario.get("aux_label", "Aux Telemetry")
+    merged.update(scenario.get("metric_meta", {}))
+    return merged
+
+
 def _sample_state_matrix(params: dict[str, float], n_samples: int, rng: np.random.Generator) -> np.ndarray:
-    """Draw [rtt_ms, loss_pct, power_w, aux_val] samples with non-negative physical clipping."""
-    rtt = np.clip(rng.normal(params["rtt_ms"], max(params["rtt_std"], 1e-6), size=n_samples), 0.5, None)
-    loss = np.clip(rng.normal(params["loss_pct"], max(params["loss_std"], 1e-6), size=n_samples), 0.0, 100.0)
+    """Draw [primary, secondary, power, aux] samples with non-negative physical clipping."""
+    primary = np.clip(rng.normal(params["rtt_ms"], max(params["rtt_std"], 1e-6), size=n_samples), 0.5, None)
+    secondary = np.clip(rng.normal(params["loss_pct"], max(params["loss_std"], 1e-6), size=n_samples), 0.0, 100.0)
     power = np.clip(rng.normal(params["power_w"], max(params["power_std"], 1e-6), size=n_samples), 1.0, None)
     aux = rng.normal(params["aux_val"], max(params["aux_std"], 1e-6), size=n_samples)
-    return np.column_stack([rtt, loss, power, aux])
+    return np.column_stack([primary, secondary, power, aux])
+
+
+def _build_remediated_params(scenario: dict[str, Any], chosen_action_id: str) -> dict[str, float]:
+    """Build post-action state distribution parameters from the selected candidate spec."""
+    chosen_spec = next(c for c in scenario["candidates"] if c["action_id"] == chosen_action_id)
+    return {
+        "rtt_ms": float(chosen_spec["post_rtt_ms"]),
+        "rtt_std": float(chosen_spec["post_rtt_std"]),
+        "loss_pct": float(chosen_spec["post_loss_pct"]),
+        "loss_std": float(chosen_spec["post_loss_std"]),
+        "power_w": float(chosen_spec.get("post_power_w", scenario["baseline"]["power_w"])),
+        "power_std": float(chosen_spec.get("post_power_std", 8.0)),
+        "aux_val": float(chosen_spec["post_aux_val"]),
+        "aux_std": float(scenario["baseline"]["aux_std"]),
+    }
 
 
 def calibrate_detector(
@@ -77,10 +110,15 @@ def calibrate_detector(
     return DetectorModel(mean=mean, inv_cov=inv_cov, threshold=threshold)
 
 
-def score_stream(samples: np.ndarray, detector: DetectorModel, ewma_alpha: float = EWMA_ALPHA) -> tuple[np.ndarray, np.ndarray, float]:
+def score_stream(
+    samples: np.ndarray,
+    detector: DetectorModel,
+    ewma_alpha: float = EWMA_ALPHA,
+) -> tuple[np.ndarray, np.ndarray, float]:
     """Compute per-tick Mahalanobis distance, EWMA score, and wall-clock execution time in ms."""
     t0 = time.perf_counter()
-    diffs = samples - detector.mean
+    arr = np.asarray(samples, dtype=float)
+    diffs = arr - detector.mean
     quad = np.einsum("ni,ij,nj->n", diffs, detector.inv_cov, diffs)
     raw_dist = np.sqrt(np.maximum(quad, 0.0))
 
@@ -100,6 +138,10 @@ def evaluate_digital_twin(
     """Run seeded Monte Carlo twin rollouts across candidate actions and select lowest-cost safe option."""
     rng = np.random.default_rng(int(scenario["seed"]) + 101)
     bounds = scenario["sla_bounds"]
+    meta = get_metric_meta(scenario)
+    p_unit = meta["primary_unit"]
+    s_unit = meta["secondary_unit"]
+    w_unit = meta["power_unit"]
     results: list[CandidateResult] = []
 
     for cand in scenario["candidates"]:
@@ -118,13 +160,13 @@ def evaluate_digital_twin(
         if not cand["security_ok"]:
             reasons.append("Failed CAMARA SIM-Swap / Location check")
         if p95_rtt > bounds["max_p95_rtt_ms"]:
-            reasons.append(f"P95 RTT {p95_rtt:.1f} ms > {bounds['max_p95_rtt_ms']:.1f} ms")
+            reasons.append(f"P95 {p95_rtt:.1f} {p_unit} > {bounds['max_p95_rtt_ms']:.1f} {p_unit}")
         if p95_loss > bounds["max_p95_loss_pct"]:
-            reasons.append(f"P95 loss {p95_loss:.2f}% > {bounds['max_p95_loss_pct']:.2f}%")
+            reasons.append(f"P95 {p95_loss:.2f}{s_unit} > {bounds['max_p95_loss_pct']:.2f}{s_unit}")
         if mean_power > bounds["max_power_w"]:
-            reasons.append(f"Power {mean_power:.0f} W > {bounds['max_power_w']:.0f} W")
+            reasons.append(f"Power {mean_power:.0f} {w_unit} > {bounds['max_power_w']:.0f} {w_unit}")
         if neighbor_db > bounds["max_neighbor_interference_db"]:
-            reasons.append(f"Neighbor dB {neighbor_db:.1f} > {bounds['max_neighbor_interference_db']:.1f}")
+            reasons.append(f"Neighbor {neighbor_db:.1f} > {bounds['max_neighbor_interference_db']:.1f}")
 
         objective_cost = (
             0.50 * (p95_rtt / bounds["max_p95_rtt_ms"])
@@ -160,35 +202,35 @@ def simulate_window(
     mode: str,
     offline_mode: bool = False,
     n_steps: int = 36,
+    custom_samples: np.ndarray | None = None,
 ) -> dict[str, Any]:
-    """Simulate a 36-step telemetry window for 'nominal', 'fault', or 'remediated' state."""
-    detector = calibrate_detector(scenario)
+    """Simulate or score a telemetry window for 'nominal', 'fault', or 'remediated' state."""
     candidates, selected = evaluate_digital_twin(scenario, offline_mode=offline_mode)
-    rng = np.random.default_rng(int(scenario["seed"]) + 303)
 
-    base_steps = n_steps if mode == "nominal" else 22
-    stream_parts = [_sample_state_matrix(scenario["baseline"], base_steps, rng)]
+    if custom_samples is not None:
+        arr = np.asarray(custom_samples, dtype=float)
+        if arr.ndim != 2 or arr.shape[0] < 6 or arr.shape[1] < 2:
+            raise ValueError("custom_samples must be a 2D numeric array with shape >= (6, 2).")
+        calib_len = max(4, len(arr) // 3)
+        detector = calibrate_detector(scenario, calibration_matrix=arr[:calib_len])
+        samples = arr
+    else:
+        detector = calibrate_detector(scenario)
+        rng = np.random.default_rng(int(scenario["seed"]) + 303)
+        base_steps = n_steps if mode == "nominal" else min(22, max(1, n_steps - 14))
+        stream_parts = [_sample_state_matrix(scenario["baseline"], base_steps, rng)]
 
-    if mode == "fault":
-        stream_parts.append(_sample_state_matrix(scenario["fault"], n_steps - base_steps, rng))
-    elif mode == "remediated":
-        stream_parts.append(_sample_state_matrix(scenario["fault"], 6, rng))
-        chosen_spec = next(c for c in scenario["candidates"] if c["action_id"] == selected.action_id)
-        rem_params = {
-            "rtt_ms": chosen_spec["post_rtt_ms"],
-            "rtt_std": chosen_spec["post_rtt_std"],
-            "loss_pct": chosen_spec["post_loss_pct"],
-            "loss_std": chosen_spec["post_loss_std"],
-            "power_w": chosen_spec["post_power_w"],
-            "power_std": 8.0,
-            "aux_val": chosen_spec["post_aux_val"],
-            "aux_std": scenario["baseline"]["aux_std"],
-        }
-        stream_parts.append(_sample_state_matrix(rem_params, n_steps - base_steps - 6, rng))
+        if mode == "fault":
+            stream_parts.append(_sample_state_matrix(scenario["fault"], n_steps - base_steps, rng))
+        elif mode == "remediated":
+            fault_len = min(6, max(1, n_steps - base_steps - 1))
+            stream_parts.append(_sample_state_matrix(scenario["fault"], fault_len, rng))
+            rem_params = _build_remediated_params(scenario, selected.action_id)
+            stream_parts.append(_sample_state_matrix(rem_params, n_steps - base_steps - fault_len, rng))
 
-    samples = np.vstack(stream_parts)
+        samples = np.vstack(stream_parts)
+
     raw_dist, ewma_score, fast_cpu_ms = score_stream(samples, detector)
-
     return {
         "samples": samples,
         "raw_dist": raw_dist,
@@ -208,19 +250,9 @@ def run_benchmark_episodes(
     """Compare unmitigated fault vs. twin-verified action across N seeded episodes."""
     rng = np.random.default_rng(int(scenario["seed"]) + 909)
     _, selected = evaluate_digital_twin(scenario, offline_mode=offline_mode)
-    chosen_spec = next(c for c in scenario["candidates"] if c["action_id"] == selected.action_id)
 
     fault_draws = _sample_state_matrix(scenario["fault"], n_episodes, rng)
-    rem_params = {
-        "rtt_ms": chosen_spec["post_rtt_ms"],
-        "rtt_std": chosen_spec["post_rtt_std"],
-        "loss_pct": chosen_spec["post_loss_pct"],
-        "loss_std": chosen_spec["post_loss_std"],
-        "power_w": chosen_spec["post_power_w"],
-        "power_std": 8.0,
-        "aux_val": chosen_spec["post_aux_val"],
-        "aux_std": scenario["baseline"]["aux_std"],
-    }
+    rem_params = _build_remediated_params(scenario, selected.action_id)
     rem_draws = _sample_state_matrix(rem_params, n_episodes, rng)
 
     fault_p95_rtt = float(np.percentile(fault_draws[:, 0], 95))

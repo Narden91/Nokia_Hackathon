@@ -1,0 +1,11 @@
+[project]
+name = "nokia-hackathon-initial-c"
+version = "1.0.0"
+description = "General-purpose two-timescale solver, safety verifier, and Streamlit cockpit for Team Initial C."
+readme = "README.md"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q --tb=short"
