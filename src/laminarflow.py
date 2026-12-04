@@ -21,7 +21,7 @@ from sklearn.model_selection import GroupShuffleSplit
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from src.solvers import solve_min_congestion_routing
+from src.routing import solve_min_congestion_routing
 
 SEED = 20261204
 PFC_CEILING = 0.80  # RoCEv2 lossless fabrics start PFC pause storms above ~80% link load
