@@ -77,8 +77,8 @@ class SolverRun:
 
 NON_RAN_META: dict[str, dict[str, str]] = {
     "dc_routing": {
-        "short_label": "6. FabricFlow (DC & Optical LP Rerouting)",
-        "name": "FabricFlow — Lossless GPU Fabric & Optical Min-Congestion Router",
+        "short_label": "LaminarFlow (AI Data Center & 800G Optical Routing)",
+        "name": "LaminarFlow — AI Traffic Control for Lossless GPU Fabrics & 800G Optics",
         "nokia_pillar": "SR Linux (YANG/gNMI) + Event-Driven Automation (EDA) + Infinera 800G",
         "interface_spec": "gNMI Telemetry + EDA Transactional YANG Patch",
         "node_label": "Nordic AI Data Center Spine-Leaf + 800G Optical Ring",

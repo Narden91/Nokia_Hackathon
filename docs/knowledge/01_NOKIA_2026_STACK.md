@@ -1,6 +1,25 @@
 # 01 — Full Nokia 2026 Portfolio & Technical Reference
 
-Nokia in 2026 is not only a mobile radio vendor: its business spans **Autonomous Mobile Networks**, **AI-RAN**, **Data Center Switching & Coherent Optical (post-Infinera)**, **Defense & Tactical Systems**, **Cybersecurity**, and **Industrial Private Wireless**. Anchor tomorrow's pitch in whichever division matches the prompt.
+Nokia in 2026 provides critical network infrastructure across **fixed, mobile, and transport networks**, spanning **Autonomous Mobile Networks**, **AI-RAN**, **Data Center Switching & Coherent Optical (post-Infinera)**, **Defense & Tactical Systems**, **Cybersecurity**, and **Industrial Private Wireless**. Anchor the pitch in the division and Nokia Finland hub that match your chosen track.
+
+---
+
+## 0. Nokia 2026 Strategic Pillars & Finland Footprint (`docs/4_12_2026_Challenge.pdf`)
+
+### Three Corporate Strategic Pillars (Slide 3)
+1. **Powering growth in AI and cloud** with high-performance network infrastructure.
+2. **Leading the next era of connectivity** with AI-native networks and 6G.
+3. **Commercializing technology innovation** with customers and partners.
+
+### Nokia in Finland (`6,600` Employees · `80` Nationalities · `~500` Trainees/Year — Slide 4)
+- **Espoo (`2,850`):** Nokia Global HQ, Mobile Solution Center, all Business Groups represented, Executive Experience Center (plus Nokia Espoo Innovation Garage & Veturi LEAD ecosystem programs).
+- **Oulu (`2,850` — Home of Radio):** Radio Research & Design Center, end-to-end system integration and verification, Radio and Baseband manufacturing.
+- **Tampere (`900` — Home of SoC):** Home of Network Management, Greenest & coolest data center, SoC Hub development.
+
+### Verified Nokia Finland Engineering Stack (Slide 6)
+- **SW & Cloud/AI:** `C/C++`, `UML`, `Java/J2EE`, `Python`, `MATLAB`, `Linux`, `ML/AI`, Big Data virtualization, cloudification.
+- **SW/HW Testing & Integration:** `Gerrit`, `GitLab`, `CI`, `Jenkins`, `TDD`, `ATDD`, `Robot`, signal processing.
+- **System-on-Chip (SoC):** `VHDL`, `SystemVerilog`, `C/C++`, `Rust`, `CUDA`, `Python`, `Linux`, `Gerrit`, `Git`.
 
 ---
 

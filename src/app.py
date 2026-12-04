@@ -1,4 +1,4 @@
-"""General-purpose 10-archetype control & optimization cockpit for Team Initial C."""
+"""LaminarFlow control and optimization cockpit for Team Initial C."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from pathlib import Path
 import sys
 from typing import Any
 
-import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
@@ -17,15 +16,10 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from src.simulator import load_config  # noqa: E402
-from src.solvers import (  # noqa: E402
-    extract_document_chunks,
-    get_all_archetype_labels,
-    load_csv_bytes,
-    run_archetype,
-)
+from src.solvers import load_csv_bytes, run_archetype  # noqa: E402
 
 st.set_page_config(
-    page_title="Team Initial C — Nokia AI Decision Cockpit",
+    page_title="LaminarFlow — Team Initial C",
     layout="wide",
 )
 
@@ -36,18 +30,8 @@ def get_cached_config() -> dict[str, Any]:
 
 
 @st.cache_data(max_entries=8)
-def parse_uploaded_payload(file_name: str, raw_bytes: bytes) -> dict[str, Any]:
-    suffix = Path(file_name).suffix.lower()
-    if suffix == ".csv":
-        return {"kind": "csv", "df": load_csv_bytes(raw_bytes)}
-    if suffix == ".pdf":
-        return {"kind": "doc", "chunks": extract_document_chunks(file_name, raw_bytes)}
-    text_lines = raw_bytes.decode("utf-8", errors="replace").splitlines()
-    return {
-        "kind": "text",
-        "lines": [ln for ln in text_lines if ln.strip()],
-        "chunks": extract_document_chunks(file_name, raw_bytes),
-    }
+def parse_uploaded_csv(raw_bytes: bytes):
+    return load_csv_bytes(raw_bytes)
 
 
 def build_plotly_figure(spec: dict[str, Any], accent: str = "#005D7B") -> go.Figure:
@@ -119,42 +103,22 @@ def build_plotly_figure(spec: dict[str, Any], accent: str = "#005D7B") -> go.Fig
 cfg = get_cached_config()
 scenarios_cfg = cfg["scenarios"]
 team_info = cfg["team"]
-all_labels = get_all_archetype_labels(scenarios_cfg)
+chosen_id = "dc_routing"
 
 if "sim_mode" not in st.session_state:
     st.session_state.sim_mode = "nominal"
 if "action_log" not in st.session_state:
     st.session_state.action_log = []
-if "active_scenario" not in st.session_state:
-    st.session_state.active_scenario = "twinguard"
 
-uploaded_df: pd.DataFrame | None = None
-uploaded_lines: list[str] | None = None
-uploaded_chunks: list[dict[str, str]] | None = None
-target_col: str | None = None
-group_col: str | None = None
-cost_fn = 500.0
-cost_fp = 35.0
-custom_query = ""
+uploaded_df = None
 
 with st.sidebar:
-    st.markdown("### Team Initial C")
+    st.markdown("### Team Initial C — LaminarFlow")
     st.caption(
         f"{', '.join(team_info['members'])}\n\n"
         f"{team_info['affiliation']} · {team_info['date']}"
     )
     st.divider()
-
-    archetype_ids = list(all_labels.keys())
-    chosen_id = st.selectbox(
-        "Select challenge archetype (1–10)",
-        options=archetype_ids,
-        format_func=lambda aid: all_labels[aid],
-        index=archetype_ids.index(st.session_state.active_scenario),
-    )
-    if chosen_id != st.session_state.active_scenario:
-        st.session_state.active_scenario = chosen_id
-        st.session_state.sim_mode = "nominal"
 
     offline_mode = st.toggle(
         "Simulate backhaul / cloud cut (offline mode)",
@@ -163,55 +127,21 @@ with st.sidebar:
     )
 
     uploaded_file = st.file_uploader(
-        "Optional competition file (.csv, .log, .txt, .pdf)",
-        type=["csv", "log", "txt", "md", "pdf"],
-        help="Drop in real hackathon data to override the built-in seeded generator.",
+        "Optional topology CSV (.csv)",
+        type=["csv"],
+        help="Upload a custom topology CSV (source, target, capacity_gbps, latency_ms) to override the built-in seeded graph.",
     )
     if uploaded_file is not None:
-        parsed = parse_uploaded_payload(uploaded_file.name, uploaded_file.getvalue())
-        if parsed["kind"] == "csv":
-            uploaded_df = parsed["df"]
-            st.caption(f"Loaded `{uploaded_file.name}` ({len(uploaded_df)} rows, {uploaded_df.shape[1]} cols)")
-        elif parsed["kind"] == "doc":
-            uploaded_chunks = parsed["chunks"]
-            st.caption(f"Indexed `{uploaded_file.name}` ({len(uploaded_chunks)} cited spans)")
-        else:
-            uploaded_lines = parsed["lines"]
-            uploaded_chunks = parsed["chunks"]
-            st.caption(f"Loaded `{uploaded_file.name}` ({len(uploaded_lines)} log/text lines)")
+        uploaded_df = parse_uploaded_csv(uploaded_file.getvalue())
+        st.caption(f"Loaded `{uploaded_file.name}` ({len(uploaded_df)} rows, {uploaded_df.shape[1]} cols)")
 
-    if chosen_id == "tabular_maint":
-        if uploaded_df is not None and len(uploaded_df.columns) >= 2:
-            cols = list(uploaded_df.columns)
-            target_col = st.selectbox("Target column", options=cols, index=len(cols) - 1)
-            grp_opts = ["(Auto block split)"] + [c for c in cols if c != target_col]
-            picked_grp = st.selectbox("Group / site split column", options=grp_opts, index=0)
-            group_col = None if picked_grp == "(Auto block split)" else picked_grp
-        c_col1, c_col2 = st.columns(2)
-        cost_fn = float(c_col1.number_input("Missed fault (EUR)", min_value=10.0, value=500.0, step=50.0))
-        cost_fp = float(c_col2.number_input("False roll (EUR)", min_value=5.0, value=35.0, step=5.0))
-
-    if chosen_id == "log_copilot":
-        custom_query = st.text_input(
-            "Runbook search query",
-            value="",
-            placeholder="e.g. optical rx power protection lambda",
-        )
-
-# Pre-evaluate current archetype once before action buttons so button states and logs stay consistent
+# Pre-evaluate LaminarFlow once before action buttons so button states and logs stay consistent
 preview_run = run_archetype(
     archetype_id=chosen_id,
     scenarios_cfg=scenarios_cfg,
     mode=st.session_state.sim_mode,
     offline_mode=offline_mode,
     uploaded_df=uploaded_df,
-    uploaded_lines=uploaded_lines,
-    uploaded_chunks=uploaded_chunks,
-    query=custom_query,
-    target_col=target_col,
-    group_col=group_col,
-    cost_fn=cost_fn,
-    cost_fp=cost_fp,
 )
 
 btn_c1, btn_c2, btn_c3 = st.columns([2.2, 2.2, 1.4])
@@ -254,13 +184,6 @@ run = (
         mode=st.session_state.sim_mode,
         offline_mode=offline_mode,
         uploaded_df=uploaded_df,
-        uploaded_lines=uploaded_lines,
-        uploaded_chunks=uploaded_chunks,
-        query=custom_query,
-        target_col=target_col,
-        group_col=group_col,
-        cost_fn=cost_fn,
-        cost_fp=cost_fp,
     )
     if state_changed
     else preview_run
@@ -351,13 +274,13 @@ with twin_col:
         rows.append(row_dict)
     st.table(rows)
 
-st.markdown("### Reproducible Evaluation Summary (Slide 6 Numbers)")
+st.markdown("### Reproducible Live Demo Summary")
 s_cols = st.columns(len(run.summary_cards))
 for s_col, (hdr, val) in zip(s_cols, run.summary_cards):
     s_col.info(f"**{hdr}:** {val}")
 
 if run.detail_rows:
-    with st.expander(run.detail_title, expanded=(chosen_id == "log_copilot")):
+    with st.expander(run.detail_title, expanded=False):
         st.table(run.detail_rows)
 
 with st.expander("Timestamped Operator Action Log (EU AI Act Traceability)", expanded=False):

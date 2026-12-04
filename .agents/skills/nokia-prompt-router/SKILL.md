@@ -13,12 +13,13 @@ Convert an unknown hackathon prompt into a locked technical plan in under 10 min
 
 ## Step 1 — Load Local Context First
 
-Read these two files before proposing an architecture:
-1. [00_DECISION_MATRIX.md](../../../docs/knowledge/00_DECISION_MATRIX.md) — 10-archetype selector and 270-minute schedule.
-2. [01_NOKIA_2026_STACK.md](../../../docs/knowledge/01_NOKIA_2026_STACK.md) — Verified 2026 Nokia products and interfaces.
+Read these three files before proposing an architecture:
+1. [05_CHALLENGE_BRIEF_2026.md](../../../docs/knowledge/05_CHALLENGE_BRIEF_2026.md) — Official `04.12.2026` agenda (`10:00–12:30`), AI & Defense tracks, 5 Slide-12 deliverables, and 4-slide template.
+2. [00_DECISION_MATRIX.md](../../../docs/knowledge/00_DECISION_MATRIX.md) — 10-archetype Track A/B selector and compressed `10:00–12:30` schedule.
+3. [01_NOKIA_2026_STACK.md](../../../docs/knowledge/01_NOKIA_2026_STACK.md) — Verified 2026 Nokia products, Finland hubs (`Espoo/Oulu/Tampere`), and interfaces.
 
 If the prompt is **not** about mobile radio (RAN), also read:
-3. [04_BROAD_PROBLEM_PLAYBOOK.md](../../../docs/knowledge/04_BROAD_PROBLEM_PLAYBOOK.md) — Non-RAN math and solver recipes.
+4. [04_BROAD_PROBLEM_PLAYBOOK.md](../../../docs/knowledge/04_BROAD_PROBLEM_PLAYBOOK.md) — Non-RAN math and solver recipes.
 
 ## Step 2 — Classify Along Two Orthogonal Axes
 
@@ -50,10 +51,11 @@ Every proposed design must preserve four stages:
 ## Step 4 — Required Output Format
 
 Return a compact 1-page action brief containing:
-1. **Recommended Archetype + Simpler Backup Option** (with concrete pros/trade-offs).
+1. **Track + Recommended Archetype + Simpler Backup Option** (explicitly proving why AI/math beats static rules).
 2. **Exact Solver + Safety Check Equation** (using only installed packages; activate `rapid-solver-recipes` next).
-3. **Three 10:25 AM Futura F101 Mentor Questions** customized to the prompt's Nokia business unit.
-4. **Three-Person Sprint Split (10:30–13:15):**
-   - **Emanuele Nardone:** Core solver math, safety check, `pytest` verification.
-   - **Chivintar Amenty:** Streamlit interactive cockpit (`developing-with-streamlit`), charts, 13:40 MP4 backup.
-   - **Nikita Solonovich:** Nokia stack mapping, `Nokia_Pitch_Template_2026.pptx` (`uef-pitch-sync`), ROI & Q&A cards.
+3. **Five Slide-12 Commercial Blocks:** `IDEA` (market need), `WHAT` (product), `HOW` (building blocks + Nokia Finland hub), `HOW MUCH` (market, price, costs), and `TO WHOM` (customers, channel, partners).
+4. **Three `10:35` Mentor Questions** tailored to the chosen track and Nokia business unit.
+5. **Three-Person Compressed Sprint Split (`10:30–12:25`, Lunch Included):**
+   - **Emanuele Nardone:** Core solver tuning, static-baseline proof, `pytest` check (code stop at `11:35`).
+   - **Chivintar Amenty:** Streamlit interactive cockpit (`developing-with-streamlit`), offline check, 30 s backup MP4.
+   - **Nikita Solonovich:** Nokia 4-slide pitch (`Title` + `Project Slides 1–3`), unit economics (`HOW MUCH` / `TO WHOM`), Nokia Finland partners, and 3-min Q&A cards.
